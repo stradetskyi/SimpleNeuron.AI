@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Neural Network in JavaScript</title>
+    <script src="//unpkg.com/brain.js"></script>
+    <style>
+        body {
+            background-color: #333;
+        }
+
+        #canv {
+            position: absolute;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            margin: auto;
+            background-color: white;
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="canv" style="display: block;">Your browser is outdated, please update!</canvas>
+
+    <script type="text/javascript">
+        function DCanvas(el) {
+            const ctx = el.getContext('2d', { willReadFrequently: true });
+            const pixel = 20;
+
+            let isMouseDown = false;
+
+            el.width = 500;
+            el.height = 500;
+
+            this.drawline = function (x1, y1, x2, y2, color = 'gray') {
+                ctx.beginPath();
+                ctx.strokeStyle = color;
+                ctx.lineJoin = 'miter';
+                ctx.lineWidth = 1;
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            };
+
+            this.drawCell = function (x, y, w, h, color = 'blue') {
+                ctx.fillStyle = color;
+                ctx.strokeStyle = color;
+                ctx.lineJoin = 'miter';
+                ctx.lineWidth = 1;
+                ctx.rect(x, y, w, h);
+                ctx.fill();
+            };
+
+            this.clear = function () {
+                ctx.clearRect(0, 0, el.width, el.height);
+            };
+
+            this.drawGrid = function () {
+                for (let x = 0; x < el.width; x += pixel) {
+                    this.drawline(x, 0, x, el.height);
+                }
+                for (let y = 0; y < el.height; y += pixel) {
+                    this.drawline(0, y, el.width, y);
+                }
+            };
+
+            this.calculateCell = function (draw = false) {
+                const w = el.width;
+                const h = el.height;
+                const p = w / pixel;
+                const xStep = w / p;
+                const yStep = h / p;
+
+                const vector = [];
+                let __draw = [];
+
+                for (let x = 0; x < w; x += xStep) {
+                    for (let y = 0; y < h; y += yStep) {
+                        const data = ctx.getImageData(x, y, xStep, yStep);
+
+                        let nonEmptyPixelsCount = 0;
+                        for (let i = 0; i < data.data.length; i += 10) {
+                            const isEmpty = data.data[i] === 0;
+                            if (!isEmpty) {
+                                nonEmptyPixelsCount++;
+                            }
+
+                            if (nonEmptyPixelsCount > 0) {
+                                __draw.push([x, y, xStep, yStep]);
+                            }
+
+                            vector.push(nonEmptyPixelsCount > 0 ? 1 : 0);
+                        }
+                    }
+                }
+
+                if (draw) {
+                    this.clear();
+                    this.drawGrid();
+                    __draw.forEach(cell => {
+                        this.drawCell(cell[0], cell[1], cell[2], cell[3]);
+                    });
+                }
+                return vector;
+            }
+
+            el.addEventListener('mousedown', (event) => {
+                isMouseDown = true;
+                ctx.beginPath();
+            });
+            el.addEventListener('mouseup', (event) => {
+                isMouseDown = false;
+            });
+            el.addEventListener('mousemove', (event) => {
+                if (isMouseDown) {
+                    ctx.fillStyle = 'red';
+                    ctx.strokeStyle = 'red';
+                    ctx.lineWidth = pixel;
+
+                    ctx.lineTo(event.offsetX, event.offsetY);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(event.offsetX, event.offsetY, pixel / 2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(event.offsetX, event.offsetY);
+                }
+            });
+        }
+
+        let vector = [];
+        let network = [];
+        let train_data = [];
+
+        const d = new DCanvas(document.getElementById('canv'));
+        document.addEventListener('keypress', (event) => {
+            if (event.key === 'c') {
+                d.clear();
+            }
+
+            if (event.key === 'v') {
+                vector = d.calculateCell(true);
+
+                //train
+                if (confirm('Is this positive?')) {
+                    train_data.push({ input: vector, output: { positive: 1 } });
+                } else {
+                    train_data.push({ input: vector, output: { negative: 1 } });
+                }
+            }
+
+            if (event.key === 'b') {
+                network = new brain.NeuralNetwork({ hiddenLayers: [20] });
+                network.train(train_data, { log: true });
+
+                const output = brain.likely(vector, network);
+                alert(output);
+            }
+        });
+
+    </script>
+</body>
+
+</html>
